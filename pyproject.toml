@@ -1,7 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "sirem"
 version = "0.1.0"
-description = "Add your description here"
+description = "Silence detection tool for video files"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "librosa>=0.10.0",
+    "numpy>=1.24.0",
+    "soundfile>=0.12.0",
+    "moviepy>=1.0.0",
+    "tqdm>=4.65.0",
+    "click>=8.1.0",
+]
+
+[project.scripts]
+sirem = "main:detect_silence"
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]
+include = ["main.py", "silence_detector.py"]

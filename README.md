@@ -1,0 +1,242 @@
+# Sirem - Silence Detection for Video Files
+
+A fast and accurate Python tool for detecting silence intervals in video files using RMS (Root Mean Square) amplitude thresholding.
+
+## Features
+
+- **Silence Detection**: Identifies silent intervals in video audio tracks
+- **Configurable Thresholds**: Customize RMS amplitude threshold and minimum interval length
+- **Millisecond Precision**: Returns timestamps with millisecond precision (3 decimal places)
+- **Progress Tracking**: Visual feedback during processing with progress bar
+- **Flexible Output**: Print to stdout or save results to JSON file
+- **Efficient Processing**: Uses librosa for optimized audio analysis
+
+## Installation
+
+### Prerequisites
+- Python 3.12 or higher
+- FFmpeg (for audio extraction from video files)
+
+### Setup
+
+1. Navigate to the project directory:
+```bash
+cd sirem
+```
+
+2. Install dependencies:
+```bash
+uv sync
+```
+
+This command creates a virtual environment at `.venv/` and installs all dependencies with exact versions from `uv.lock`.
+
+## Usage
+
+### Basic Usage
+
+Detect silence intervals with default settings (5-second minimum):
+```bash
+uv run main.py path/to/video.mp4
+```
+
+Output format: `[[start_sec, end_sec], [start_sec, end_sec], ...]`
+
+Example output:
+```json
+[
+  [12.345, 18.567],
+  [45.123, 52.890],
+  [120.000, 135.500]
+]
+```
+
+### Command-Line Options
+
+#### Minimum Interval Length
+Filter out silence intervals shorter than the specified duration:
+```bash
+uv run main.py video.mp4 --min-interval 2.0
+# or
+uv run main.py video.mp4 -m 2.0
+```
+
+Default: 5.0 seconds
+
+#### RMS Amplitude Threshold
+Customize the silence detection threshold (in dB):
+```bash
+uv run main.py video.mp4 --threshold -35.0
+# or
+uv run main.py video.mp4 -t -35.0
+```
+
+Default: -40.0 dB (lower values = stricter silence detection)
+
+#### Output File
+Save results to a JSON file instead of just printing to stdout:
+```bash
+uv run main.py video.mp4 --output results.json
+# or
+uv run main.py video.mp4 -o results.json
+```
+
+#### Quiet Mode
+Suppress progress messages:
+```bash
+uv run main.py video.mp4 --quiet
+# or
+uv run main.py video.mp4 -q
+```
+
+### Combined Examples
+
+Find all silence intervals longer than 3 seconds with stricter threshold:
+```bash
+uv run main.py video.mp4 --min-interval 3.0 --threshold -35.0 --output silence_intervals.json
+```
+
+Process multiple videos:
+```bash
+for video in ~/Videos/*.mp4; do
+  echo "Processing $video..."
+  uv run main.py "$video" --min-interval 2.0 --output "$(basename "$video" .mp4)_silences.json"
+done
+```
+
+## Algorithm Details
+
+### How It Works
+
+1. **Audio Extraction**: Extracts audio track from video file using FFmpeg (via librosa)
+2. **RMS Calculation**: Computes Root Mean Square amplitude for overlapping audio frames
+3. **Thresholding**: Identifies frames with RMS below the specified dB threshold
+4. **Interval Merging**: Groups consecutive silence frames into continuous intervals
+5. **Filtering**: Removes intervals shorter than the minimum interval length
+6. **Rounding**: Rounds timestamps to millisecond precision (3 decimal places)
+
+### Parameters
+
+- **Frame Length**: 2048 samples (default) - affects frequency resolution
+- **Hop Length**: 512 samples (default) - affects temporal resolution
+- **RMS Threshold**: -40.0 dB (default) - defines what counts as "silence"
+  - Lower values (e.g., -50 dB) = stricter (less silence detected)
+  - Higher values (e.g., -30 dB) = looser (more silence detected)
+
+### Output Format
+
+All intervals are inclusive on both ends:
+- `[start_time, end_time]` represents silence from `start_time` to `end_time` seconds
+- Both timestamps are included in the interval
+
+## Architecture
+
+### Project Structure
+
+```
+sirem/
+├── main.py                 # CLI entry point with Click
+├── silence_detector.py    # Core silence detection logic
+├── README.md              # This file
+├── AGENTS.md              # Development tracking and architecture
+├── pyproject.toml         # Project metadata and dependencies
+├── .gitignore             # Git ignore rules (includes dist/)
+└── dist/                  # Temporary files (gitignored)
+```
+
+### Core Classes
+
+#### `SilenceDetector`
+Main class for silence detection functionality.
+
+**Methods:**
+- `__init__(threshold_db, frame_length, hop_length)` - Initialize detector
+- `extract_audio_from_video(video_path)` - Extract audio from video file
+- `detect_silence(audio, sr, min_interval_length)` - Detect silence intervals
+- `detect_silence_in_video(video_path, min_interval_length, show_progress)` - Complete pipeline
+
+## Testing
+
+### Test with Sample Video
+
+The project includes testing against OBS recordings in `~/Videos/OBS/`:
+
+```bash
+# Detect 5-second+ silence intervals
+uv run main.py ~/Videos/OBS/2026-03-03\ 22-14-39.mp4
+
+# Find shorter intervals
+uv run main.py ~/Videos/OBS/2026-03-03\ 22-14-39.mp4 --min-interval 1.0
+
+# Save results
+uv run main.py ~/Videos/OBS/2026-03-03\ 22-14-39.mp4 --output test_results.json
+```
+
+## Troubleshooting
+
+### FFmpeg Not Found
+Error: `FFmpeg not found`
+
+Solution: Install FFmpeg on your system:
+```bash
+# macOS
+brew install ffmpeg
+
+# Ubuntu/Debian
+sudo apt-get install ffmpeg
+
+# Windows
+choco install ffmpeg
+```
+
+### Video File Not Found
+Error: `Video file not found: ...`
+
+Solution: Verify the video file path exists and is readable.
+
+### Audio Extraction Failed
+Error: `Failed to extract audio from video: ...`
+
+Possible causes:
+- Video format not supported by FFmpeg
+- Corrupted video file
+- Insufficient permissions
+
+### No Silence Detected
+If no silence intervals are returned:
+1. Try lowering the threshold: `--threshold -50.0`
+2. Try lowering the minimum interval: `--min-interval 1.0`
+3. Verify the video actually contains silent sections
+
+## Performance
+
+Processing time depends on:
+- Video duration
+- Audio sample rate
+- System hardware
+
+For reference, a 260MB video file (~2-3 minutes) typically processes in 5-15 seconds on modern hardware.
+
+## Known Limitations
+
+- Requires FFmpeg for video to audio conversion
+- Memory usage scales with video duration (full audio loaded into memory)
+- Currently processes audio as mono (stereo files are mixed to mono)
+- RMS thresholding may not work well for all audio types (e.g., music with quiet passages)
+
+## Future Improvements
+
+- Add alternative detection methods (spectral centroid, zero-crossing rate)
+- Support for multi-threaded processing
+- Streaming/chunked processing to reduce memory usage
+- GUI application
+- Batch processing utilities
+- Advanced filtering options
+
+## License
+
+See LICENSE file for details.
+
+## Development
+
+See `AGENTS.md` for development notes, architecture decisions, and testing results.
