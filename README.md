@@ -89,6 +89,24 @@ uv run main.py video.mp4 --quiet
 uv run main.py video.mp4 -q
 ```
 
+#### Padding
+Ignore seconds of silence on each end of detected intervals:
+```bash
+uv run main.py video.mp4 --padding 1.0
+# or
+uv run main.py video.mp4 -p 1.0
+```
+
+With padding, both interval detection and output are affected:
+- **Detection**: An interval must be at least `min_interval + 2*padding` seconds long
+- **Output**: The timestamps exclude the padding from both ends
+
+For example, with `--min-interval 10 --padding 1`:
+- An interval needs to be at least 12 seconds long (10 + 2×1)
+- The output timestamps skip the first and last 1 second
+
+Default: 0.0 seconds (no padding)
+
 ### Combined Examples
 
 Find all silence intervals longer than 3 seconds with stricter threshold:
@@ -112,8 +130,9 @@ done
 2. **RMS Calculation**: Computes Root Mean Square amplitude for overlapping audio frames
 3. **Thresholding**: Identifies frames with RMS below the specified dB threshold
 4. **Interval Merging**: Groups consecutive silence frames into continuous intervals
-5. **Filtering**: Removes intervals shorter than the minimum interval length
-6. **Rounding**: Rounds timestamps to millisecond precision (3 decimal places)
+5. **Filtering**: Removes intervals shorter than (minimum interval length + 2×padding)
+6. **Padding Application**: Trims padding seconds from each end of remaining intervals
+7. **Rounding**: Rounds timestamps to millisecond precision (3 decimal places)
 
 ### Parameters
 
@@ -122,6 +141,9 @@ done
 - **RMS Threshold**: -40.0 dB (default) - defines what counts as "silence"
   - Lower values (e.g., -50 dB) = stricter (less silence detected)
   - Higher values (e.g., -30 dB) = looser (more silence detected)
+- **Minimum Interval**: 5.0 seconds (default) - minimum duration to detect as silence
+- **Padding**: 0.0 seconds (default) - seconds to ignore/trim from each end
+  - Affects both interval filtering and output timestamps
 
 ### Output Format
 
@@ -152,8 +174,8 @@ Main class for silence detection functionality.
 **Methods:**
 - `__init__(threshold_db, frame_length, hop_length)` - Initialize detector
 - `extract_audio_from_video(video_path)` - Extract audio from video file
-- `detect_silence(audio, sr, min_interval_length)` - Detect silence intervals
-- `detect_silence_in_video(video_path, min_interval_length, show_progress)` - Complete pipeline
+- `detect_silence(audio, sr, min_interval_length, padding)` - Detect silence intervals with optional padding
+- `detect_silence_in_video(video_path, min_interval_length, padding, show_progress)` - Complete pipeline with padding support
 
 ## Testing
 

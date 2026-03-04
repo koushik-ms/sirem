@@ -61,6 +61,7 @@
 ### 6. Default Parameters
 - **Minimum Interval Length**: 5.0 seconds (user-configurable)
 - **RMS Threshold**: -40.0 dB (user-configurable)
+- **Padding**: 0.0 seconds (user-configurable)
 - **Frame Length**: 2048 samples (internal parameter)
 - **Hop Length**: 512 samples (internal parameter)
 
@@ -286,12 +287,17 @@ Input: Video File
     - Convert frame indices to time using librosa.frames_to_time()
   ↓
 [7] Filter by Duration
-    - Keep only intervals ≥ min_interval_length (default: 5.0s)
-  ↓
-[8] Round & Format
-    - Round to millisecond precision (3 decimals)
-    - Format as JSON array
-  ↓
+     - Keep only intervals ≥ (min_interval_length + 2*padding)
+     - Default: 5.0s minimum interval, 0.0s padding
+   ↓
+[8] Apply Padding
+     - Trim padding seconds from each end of intervals
+     - Removes unreliable edges from detection
+   ↓
+[9] Round & Format
+     - Round to millisecond precision (3 decimals)
+     - Format as JSON array
+   ↓
 Output: [[start, end], [start, end], ...]
 ```
 
@@ -326,9 +332,14 @@ Output: [[start, end], [start, end], ...]
    - Verify: File content matches stdout output
 
 5. **Quiet Mode**
-   - Command: `uv run main.py video.mp4 --quiet`
-   - Expected: Only JSON output, no progress messages
-   - Verify: stderr is empty, stdout has JSON
+    - Command: `uv run main.py video.mp4 --quiet`
+    - Expected: Only JSON output, no progress messages
+    - Verify: stderr is empty, stdout has JSON
+
+6. **Padding**
+    - Command: `uv run main.py video.mp4 --min-interval 10 --padding 1.0`
+    - Expected: Intervals trimmed by 1 second on each end
+    - Verify: All intervals at least 12 seconds long before trimming, timestamps adjusted correctly
 
 ### Edge Cases to Test
 - [ ] Video with no silence (all audio)

@@ -28,6 +28,13 @@ from silence_detector import SilenceDetector, format_output
     help="RMS amplitude threshold in dB (default: -40.0)",
 )
 @click.option(
+    "--padding",
+    "-p",
+    default=0.0,
+    type=float,
+    help="Seconds of silence to ignore on each end of interval (default: 0.0)",
+)
+@click.option(
     "--output",
     "-o",
     type=click.Path(),
@@ -40,7 +47,12 @@ from silence_detector import SilenceDetector, format_output
     help="Suppress progress messages",
 )
 def detect_silence(
-    video_file: str, min_interval: float, threshold: float, output: str, quiet: bool
+    video_file: str,
+    min_interval: float,
+    threshold: float,
+    padding: float,
+    output: str,
+    quiet: bool,
 ):
     """
     Detect silence intervals in a video file.
@@ -67,12 +79,17 @@ def detect_silence(
     \b
     # Use custom RMS threshold and suppress progress
     uv run main.py video.mp4 --threshold -35.0 --quiet
+
+    \b
+    # Ignore 1 second padding on each end of intervals
+    uv run main.py video.mp4 --min-interval 10 --padding 1.0
     """
     try:
         detector = SilenceDetector(threshold_db=threshold)
         intervals = detector.detect_silence_in_video(
             video_file,
             min_interval_length=min_interval,
+            padding=padding,
             show_progress=not quiet,
         )
 

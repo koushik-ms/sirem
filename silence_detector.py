@@ -62,7 +62,11 @@ class SilenceDetector:
             raise RuntimeError(f"Failed to extract audio from video: {e}")
 
     def detect_silence(
-        self, audio: np.ndarray, sr: int, min_interval_length: float = 5.0
+        self,
+        audio: np.ndarray,
+        sr: int,
+        min_interval_length: float = 5.0,
+        padding: float = 0.0,
     ) -> List[List[float]]:
         """
         Detect silence intervals in audio using RMS amplitude thresholding.
@@ -71,9 +75,14 @@ class SilenceDetector:
             audio: Audio time series
             sr: Sample rate
             min_interval_length: Minimum duration (in seconds) for silence intervals to keep
+            padding: Seconds of silence to ignore on each end (both for matching and output)
 
         Returns:
             List of [start_time, end_time] pairs in seconds with millisecond precision
+
+        Note:
+            With padding, an interval must be at least (min_interval_length + 2*padding) seconds
+            long to be detected. Output timestamps exclude the padding on both ends.
         """
         # Calculate RMS energy for each frame
         rms = librosa.feature.rms(
@@ -112,10 +121,17 @@ class SilenceDetector:
 
             duration = end_time - start_time
 
-            # Filter by minimum interval length
-            if duration >= min_interval_length:
+            # With padding, interval must be at least min_interval_length + 2*padding
+            effective_min_length = min_interval_length + 2 * padding
+
+            # Filter by minimum interval length (including padding requirement)
+            if duration >= effective_min_length:
+                # Apply padding: trim padding seconds from each end
+                padded_start = start_time + padding
+                padded_end = end_time - padding
+
                 # Round to 3 decimal places (millisecond precision)
-                silence_intervals.append([round(start_time, 3), round(end_time, 3)])
+                silence_intervals.append([round(padded_start, 3), round(padded_end, 3)])
 
         return silence_intervals
 
@@ -123,6 +139,7 @@ class SilenceDetector:
         self,
         video_path: str,
         min_interval_length: float = 5.0,
+        padding: float = 0.0,
         show_progress: bool = True,
     ) -> List[List[float]]:
         """
@@ -131,6 +148,7 @@ class SilenceDetector:
         Args:
             video_path: Path to the video file
             min_interval_length: Minimum duration (in seconds) for silence intervals to keep
+            padding: Seconds of silence to ignore on each end of detected intervals
             show_progress: Whether to show progress bar
 
         Returns:
@@ -148,7 +166,9 @@ class SilenceDetector:
         if show_progress:
             print("Detecting silence intervals...")
 
-        silence_intervals = self.detect_silence(audio, sr, min_interval_length)
+        silence_intervals = self.detect_silence(
+            audio, sr, min_interval_length, padding=padding
+        )
 
         if show_progress:
             print(f"Found {len(silence_intervals)} silence interval(s)")
