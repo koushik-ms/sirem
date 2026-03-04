@@ -9,6 +9,7 @@ from typing import List, Optional, Tuple
 
 from moviepy import VideoFileClip, concatenate_videoclips
 from moviepy import vfx
+from tqdm import tqdm
 
 
 def resolve_output_path(input_path: str, output_arg: Optional[str]) -> str:
@@ -102,7 +103,7 @@ def shrink_silence_intervals(
             print(f"Writing video to: {output_path}")
 
         try:
-            video.write_videofile(output_path, logger=None)
+            video.write_videofile(output_path)
         except Exception as e:
             raise RuntimeError(f"Failed to write video: {e}")
         finally:
@@ -142,7 +143,7 @@ def shrink_silence_intervals(
             print(f"Writing video to: {output_path}")
 
         try:
-            video.write_videofile(output_path, logger=None)
+            video.write_videofile(output_path)
         except Exception as e:
             raise RuntimeError(f"Failed to write video: {e}")
         finally:
@@ -169,89 +170,140 @@ def shrink_silence_intervals(
     current_time = 0.0
     target_current_time = 0.0
 
-    for idx, (start, end) in enumerate(sorted_intervals):
-        effective_start = start + padding
-        effective_end = end - padding
+    segment_info = []
 
-        if current_time < effective_start:
-            before_clip = video.subclipped(current_time, effective_start)
-            clips.append(before_clip)
+    # Calculate total segments for progress bar
+    total_segments = len(sorted_intervals) * 2 + 1
 
-            if show_progress:
+    with tqdm(
+        total=total_segments, desc="Processing segments", unit="seg", leave=True
+    ) as pbar:
+        for idx, (start, end) in enumerate(sorted_intervals):
+            effective_start = start + padding
+            effective_end = end - padding
+
+            if current_time < effective_start:
+                before_clip = video.subclipped(current_time, effective_start)
+                clips.append(before_clip)
+                pbar.update(1)
+
                 segment_duration = effective_start - current_time
                 target_end = target_current_time + segment_duration
-                print(
-                    f"  Segment {idx * 2 + 1}: orig {current_time:.2f}-{effective_start:.2f}s → "
-                    f"target {target_current_time:.2f}-{target_end:.2f}s (unchanged)"
+                segment_info.append(
+                    {
+                        "num": idx * 2 + 1,
+                        "orig_start": current_time,
+                        "orig_end": effective_start,
+                        "target_start": target_current_time,
+                        "target_end": target_end,
+                        "action": "unchanged",
+                    }
                 )
                 target_current_time = target_end
 
-        effective_duration = effective_end - effective_start
+            effective_duration = effective_end - effective_start
 
-        if effective_duration > min_interval:
-            speed_factor = calculate_speed_factor(effective_duration, min_interval)
+            if effective_duration > min_interval:
+                speed_factor = calculate_speed_factor(effective_duration, min_interval)
 
-            silence_clip = video.subclipped(effective_start, effective_end)
-            silence_clip = silence_clip.with_effects([vfx.MultiplySpeed(speed_factor)])
+                silence_clip = video.subclipped(effective_start, effective_end)
+                silence_clip = silence_clip.with_effects(
+                    [vfx.MultiplySpeed(speed_factor)]
+                )
 
-            clips.append(silence_clip)
+                clips.append(silence_clip)
+                pbar.update(1)
 
-            new_duration = effective_duration / speed_factor
-            processing_info.append(
-                {
-                    "interval": [start, end],
-                    "effective": [effective_start, effective_end],
-                    "original_duration": effective_duration,
-                    "target_duration": min_interval,
-                    "speed_factor": speed_factor,
-                    "new_duration": new_duration,
-                }
-            )
+                new_duration = effective_duration / speed_factor
+                processing_info.append(
+                    {
+                        "interval": [start, end],
+                        "effective": [effective_start, effective_end],
+                        "original_duration": effective_duration,
+                        "target_duration": min_interval,
+                        "speed_factor": speed_factor,
+                        "new_duration": new_duration,
+                    }
+                )
 
-            if show_progress:
                 target_end = target_current_time + new_duration
-                print(
-                    f"  Segment {idx * 2 + 2}: orig {effective_start:.2f}-{effective_end:.2f}s → "
-                    f"target {target_current_time:.2f}-{target_end:.2f}s "
-                    f"({effective_duration:.2f}s → {new_duration:.2f}s, {speed_factor:.2f}x)"
+                segment_info.append(
+                    {
+                        "num": idx * 2 + 2,
+                        "orig_start": effective_start,
+                        "orig_end": effective_end,
+                        "target_start": target_current_time,
+                        "target_end": target_end,
+                        "action": "shrunk",
+                        "orig_duration": effective_duration,
+                        "new_duration": new_duration,
+                        "speed_factor": speed_factor,
+                    }
                 )
                 target_current_time = target_end
 
-            current_time = effective_end
-        else:
-            silence_clip = video.subclipped(effective_start, effective_end)
-            clips.append(silence_clip)
+                current_time = effective_end
+            else:
+                silence_clip = video.subclipped(effective_start, effective_end)
+                clips.append(silence_clip)
+                pbar.update(1)
 
-            if show_progress:
                 target_end = target_current_time + effective_duration
-                print(
-                    f"  Segment {idx * 2 + 2}: orig {effective_start:.2f}-{effective_end:.2f}s → "
-                    f"target {target_current_time:.2f}-{target_end:.2f}s (unchanged, <= min_interval)"
+                segment_info.append(
+                    {
+                        "num": idx * 2 + 2,
+                        "orig_start": effective_start,
+                        "orig_end": effective_end,
+                        "target_start": target_current_time,
+                        "target_end": target_end,
+                        "action": "unchanged",
+                    }
                 )
                 target_current_time = target_end
 
-            processing_info.append(
+                processing_info.append(
+                    {
+                        "interval": [start, end],
+                        "effective": [effective_start, effective_end],
+                        "original_duration": effective_duration,
+                        "action": "unchanged",
+                    }
+                )
+
+                current_time = effective_end
+
+        if current_time < total_duration:
+            after_clip = video.subclipped(current_time, total_duration)
+            clips.append(after_clip)
+            pbar.update(1)
+
+            segment_duration = total_duration - current_time
+            target_end = target_current_time + segment_duration
+            segment_info.append(
                 {
-                    "interval": [start, end],
-                    "effective": [effective_start, effective_end],
-                    "original_duration": effective_duration,
+                    "num": len(clips),
+                    "orig_start": current_time,
+                    "orig_end": total_duration,
+                    "target_start": target_current_time,
+                    "target_end": target_end,
                     "action": "unchanged",
                 }
             )
 
-            current_time = effective_end
-
-    if current_time < total_duration:
-        after_clip = video.subclipped(current_time, total_duration)
-        clips.append(after_clip)
-
-        if show_progress:
-            segment_duration = total_duration - current_time
-            target_end = target_current_time + segment_duration
+    if show_progress:
+        print("\nSegment Summary:")
+        print(f"{'#':>3} {'Original':>20} {'Target':>20} {'Action':>15}")
+        print("-" * 60)
+        for seg in segment_info:
+            if seg["action"] == "shrunk":
+                action = f"shrunk {seg['speed_factor']:.2f}x"
+            else:
+                action = "unchanged"
             print(
-                f"  Segment {len(clips)}: orig {current_time:.2f}-{total_duration:.2f}s → "
-                f"target {target_current_time:.2f}-{target_end:.2f}s (unchanged)"
+                f"{seg['num']:>3} {seg['orig_start']:.2f}-{seg['orig_end']:.2f}s "
+                f"{seg['target_start']:.2f}-{seg['target_end']:.2f}s {action:>15}"
             )
+        print("")
 
     if show_progress:
         print("Concatenating segments...")
@@ -266,7 +318,7 @@ def shrink_silence_intervals(
         print("Writing video...")
 
     try:
-        final_clip.write_videofile(output_path, logger=None)
+        final_clip.write_videofile(output_path)
     except Exception as e:
         raise RuntimeError(f"Failed to write video: {e}")
     finally:
@@ -305,7 +357,7 @@ def shrink_silence_intervals(
             print(f"Writing video to: {output_path}")
 
         try:
-            video.write_videofile(output_path, logger=None)
+            video.write_videofile(output_path)
         except Exception as e:
             raise RuntimeError(f"Failed to write video: {e}")
         finally:
@@ -415,7 +467,7 @@ def shrink_silence_intervals(
         print("Writing video...")
 
     try:
-        final_clip.write_videofile(output_path, logger=None)
+        final_clip.write_videofile(output_path)
     except Exception as e:
         raise RuntimeError(f"Failed to write video: {e}")
     finally:

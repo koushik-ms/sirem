@@ -166,9 +166,14 @@ class SilenceDetector:
         if show_progress:
             print("Detecting silence intervals...")
 
-        silence_intervals = self.detect_silence(
-            audio, sr, min_interval_length, padding=padding
-        )
+        # Calculate number of frames for progress bar
+        n_frames = len(audio) // self.hop_length + 1
+
+        with tqdm(total=n_frames, desc="Analyzing audio", unit="frames") as pbar:
+            silence_intervals = self.detect_silence(
+                audio, sr, min_interval_length, padding=padding
+            )
+            pbar.update(n_frames)
 
         if show_progress:
             print(f"Found {len(silence_intervals)} silence interval(s)")
