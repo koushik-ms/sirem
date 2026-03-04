@@ -167,6 +167,7 @@ def shrink_silence_intervals(
 
     clips = []
     current_time = 0.0
+    target_current_time = 0.0
 
     for idx, (start, end) in enumerate(sorted_intervals):
         effective_start = start + padding
@@ -177,9 +178,13 @@ def shrink_silence_intervals(
             clips.append(before_clip)
 
             if show_progress:
+                segment_duration = effective_start - current_time
+                target_end = target_current_time + segment_duration
                 print(
-                    f"  Segment {idx * 2 + 1}: {current_time:.2f}s - {effective_start:.2f}s (unchanged)"
+                    f"  Segment {idx * 2 + 1}: orig {current_time:.2f}-{effective_start:.2f}s → "
+                    f"target {target_current_time:.2f}-{target_end:.2f}s (unchanged)"
                 )
+                target_current_time = target_end
 
         effective_duration = effective_end - effective_start
 
@@ -204,10 +209,13 @@ def shrink_silence_intervals(
             )
 
             if show_progress:
+                target_end = target_current_time + new_duration
                 print(
-                    f"  Segment {idx * 2 + 2}: {effective_start:.2f}s - {effective_end:.2f}s "
+                    f"  Segment {idx * 2 + 2}: orig {effective_start:.2f}-{effective_end:.2f}s → "
+                    f"target {target_current_time:.2f}-{target_end:.2f}s "
                     f"({effective_duration:.2f}s → {new_duration:.2f}s, {speed_factor:.2f}x)"
                 )
+                target_current_time = target_end
 
             current_time = effective_end
         else:
@@ -215,9 +223,12 @@ def shrink_silence_intervals(
             clips.append(silence_clip)
 
             if show_progress:
+                target_end = target_current_time + effective_duration
                 print(
-                    f"  Segment {idx * 2 + 2}: {effective_start:.2f}s - {effective_end:.2f}s (unchanged, <= min_interval)"
+                    f"  Segment {idx * 2 + 2}: orig {effective_start:.2f}-{effective_end:.2f}s → "
+                    f"target {target_current_time:.2f}-{target_end:.2f}s (unchanged, <= min_interval)"
                 )
+                target_current_time = target_end
 
             processing_info.append(
                 {
@@ -235,8 +246,11 @@ def shrink_silence_intervals(
         clips.append(after_clip)
 
         if show_progress:
+            segment_duration = total_duration - current_time
+            target_end = target_current_time + segment_duration
             print(
-                f"  Segment {len(clips)}: {current_time:.2f}s - {total_duration:.2f}s (unchanged)"
+                f"  Segment {len(clips)}: orig {current_time:.2f}-{total_duration:.2f}s → "
+                f"target {target_current_time:.2f}-{target_end:.2f}s (unchanged)"
             )
 
     if show_progress:
