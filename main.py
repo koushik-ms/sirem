@@ -9,6 +9,7 @@ from pathlib import Path
 import click
 
 from silence_detector import SilenceDetector, format_output
+from video_processor import shrink_silence_intervals
 
 
 @click.command()
@@ -38,7 +39,14 @@ from silence_detector import SilenceDetector, format_output
     "--output",
     "-o",
     type=click.Path(),
-    help="Optional output file for results (JSON format)",
+    help="Optional output file for JSON timestamps (default: stdout)",
+)
+@click.option(
+    "--output-video",
+    "-v",
+    type=click.Path(),
+    default=None,
+    help="Output video file path. If directory or not specified, auto-generates filename.",
 )
 @click.option(
     "--quiet",
@@ -52,10 +60,11 @@ def detect_silence(
     threshold: float,
     padding: float,
     output: str,
+    output_video: str,
     quiet: bool,
 ):
     """
-    Detect silence intervals in a video file.
+    Detect silence intervals in a video file and optionally create a shrunk video.
 
     VIDEO_FILE: Path to the video file to analyze
 
@@ -73,12 +82,16 @@ def detect_silence(
     uv run main.py video.mp4 --min-interval 2.0
 
     \b
-    # Save results to file and show output
+    # Save timestamps to file
     uv run main.py video.mp4 --output results.json
 
     \b
-    # Use custom RMS threshold and suppress progress
-    uv run main.py video.mp4 --threshold -35.0 --quiet
+    # Create shrunk video with silence intervals compressed to min-interval size
+    uv run main.py video.mp4 --output-video shrunk.mp4 --min-interval 10 --padding 1.0
+
+    \b
+    # Output to directory (auto-generates filename)
+    uv run main.py video.mp4 --output-video ./output_dir/ --min-interval 5
 
     \b
     # Ignore 1 second padding on each end of intervals
@@ -93,16 +106,30 @@ def detect_silence(
             show_progress=not quiet,
         )
 
-        # Format and display output
         output_json = format_output(intervals)
         click.echo(output_json)
 
-        # Save to file if requested
         if output:
             output_path = Path(output)
             output_path.write_text(output_json)
             if not quiet:
                 click.echo(f"\nResults saved to {output_path.absolute()}", err=True)
+
+        if output_video:
+            if not quiet:
+                click.echo(
+                    f"\nProcessing video with {len(intervals)} silence interval(s)...",
+                    err=True,
+                )
+
+            shrink_silence_intervals(
+                video_file,
+                intervals,
+                min_interval,
+                padding,
+                output_video,
+                show_progress=not quiet,
+            )
 
     except FileNotFoundError as e:
         click.echo(f"Error: {e}", err=True)

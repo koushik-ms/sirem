@@ -64,6 +64,25 @@
 - **Padding**: 0.0 seconds (user-configurable)
 - **Frame Length**: 2048 samples (internal parameter)
 - **Hop Length**: 512 samples (internal parameter)
+- **Output Video**: Optional (requires --output-video flag)
+
+### 7. Video Shrinking Feature (NEW)
+Added ability to create new video with silence intervals shrunk to minimum interval size.
+
+**Behavior:**
+- For each silence interval, calculate effective duration after padding
+- If effective_duration > min_interval: calculate speed_factor = effective_duration / min_interval
+- Apply speedup to both video and audio using moviepy
+- Concatenate all segments in chronological order
+
+**Example:**
+- min-interval = 10s, padding = 1s, silence = 30s detected
+- Post-padding: 28s (from t+1 to t-1)
+- Speed factor: 28 / 10 = 2.8x
+- Result: 28s compressed to 10s in final video
+
+**CLI Option:**
+- `--output-video` / `-v`: Output video file path (optional)
 
 ## User Clarifications Made
 
@@ -92,6 +111,11 @@ sirem/
 │   │   ├── detect_silence()            - RMS-based detection algorithm
 │   │   └── detect_silence_in_video()   - Complete pipeline
 │   └── format_output()                 - JSON formatting
+│
+├── video_processor.py          # Video shrinking logic (NEW)
+│   ├── shrink_silence_intervals()    - Main video shrinking function
+│   ├── resolve_output_path()        - Output path resolution
+│   └── calculate_speed_factor()      - Speed factor calculation
 │
 ├── README.md                    # User documentation
 │   ├── Installation instructions

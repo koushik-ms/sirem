@@ -122,6 +122,42 @@ for video in ~/Videos/*.mp4; do
 done
 ```
 
+### Shrinking Silence Intervals
+
+Create a new video with silence intervals shrunk to minimum interval size by speeding up both video and audio:
+
+```bash
+uv run main.py video.mp4 --output-video shrunk.mp4 --min-interval 10 --padding 1.0
+```
+
+This will:
+1. Detect silence intervals using the specified threshold and padding
+2. For each interval longer than `min_interval` (after padding): speed up the segment to shrink it to `min_interval` duration
+3. Concatenate all segments (non-silence + modified silence) into a new video
+4. Output the shrunk video with audio speed-adjusted accordingly
+
+**Example:**
+- Silence detected: 30 seconds (from t=100 to t=130)
+- min-interval: 10 seconds, padding: 1 second
+- Effective duration after padding: 28 seconds (t=101 to t=129)
+- Speed factor: 28 / 10 = 2.8x
+- Result: 28 seconds compressed to 10 seconds in final video
+
+**Options:**
+```bash
+# Output to specific file
+uv run main.py video.mp4 --output-video my_shrunk_video.mp4 --min-interval 10
+
+# Output to directory (auto-generates filename)
+uv run main.py video.mp4 --output-video ./output_dir/ --min-interval 5
+
+# Output to current directory with auto-generated name
+uv run main.py video.mp4 --output-video --min-interval 5
+# Creates: video_srem.mp4 (auto-generated)
+```
+
+**Note:** If no intervals need shrinking (all are already <= min_interval), the original video is copied unchanged.
+
 ## Algorithm Details
 
 ### How It Works
@@ -159,6 +195,7 @@ All intervals are inclusive on both ends:
 sirem/
 ├── main.py                 # CLI entry point with Click
 ├── silence_detector.py    # Core silence detection logic
+├── video_processor.py     # Video shrinking and processing
 ├── README.md              # This file
 ├── AGENTS.md              # Development tracking and architecture
 ├── pyproject.toml         # Project metadata and dependencies
@@ -176,6 +213,19 @@ Main class for silence detection functionality.
 - `extract_audio_from_video(video_path)` - Extract audio from video file
 - `detect_silence(audio, sr, min_interval_length, padding)` - Detect silence intervals with optional padding
 - `detect_silence_in_video(video_path, min_interval_length, padding, show_progress)` - Complete pipeline with padding support
+
+#### `shrink_silence_intervals()`
+Function to create a new video with silence intervals shrunk to minimum size.
+
+**Parameters:**
+- `video_path` - Input video file path
+- `intervals` - List of [start, end] silence intervals
+- `min_interval` - Target minimum interval length
+- `padding` - Seconds to exclude from each end
+- `output_path` - Output video path (None for auto-generated)
+- `show_progress` - Show progress messages
+
+**Returns:** Tuple of (output_path, processing_info_list)
 
 ## Testing
 
